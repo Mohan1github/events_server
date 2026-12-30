@@ -101,4 +101,14 @@ test("retries a failed SMTP notification and records successful delivery", async
   assert.equal(sentMessages[2].to, "student@example.edu");
   assert.match(sentMessages[2].text, /is coming up/);
   assert.match(sentMessages[2].html, /Hall &lt;A&gt;/);
+
+  await emailService.sendPasswordResetOtp({
+    email: "student@example.edu",
+    name: "Student <Friend>",
+    otp: "123456",
+  });
+  assert.equal(sendAttempts, 4);
+  assert.equal(sentMessages[3].subject, "Your password reset code");
+  assert.match(sentMessages[3].text, /123456/);
+  assert.match(sentMessages[3].html, /Student &lt;Friend&gt;/);
 });

@@ -198,4 +198,32 @@ async function sendEventReminder(registration) {
   }
 }
 
-module.exports = { sendRegistrationConfirmation, sendEventReminder };
+async function sendPasswordResetOtp({ email, name, otp }) {
+  const mail = getTransporter();
+  const safeName = escapeHtml(name);
+  const text = [
+    `Hello ${name},`,
+    "",
+    `Your password reset code is ${otp}.`,
+    "It expires in 10 minutes and can be used once.",
+    "If you did not request a password reset, you can ignore this email.",
+  ].join("\n");
+  const html = `<p>Hello ${safeName},</p><p>Your password reset code is <strong>${otp}</strong>.</p><p>It expires in 10 minutes and can be used once.</p><p>If you did not request a password reset, you can ignore this email.</p>`;
+
+  try {
+    await mail.client.sendMail({
+      from: mail.from,
+      to: email,
+      subject: "Your password reset code",
+      text,
+      html,
+    });
+  } catch (cause) {
+    const error = new Error("Password reset email could not be sent.");
+    error.statusCode = 503;
+    error.cause = cause;
+    throw error;
+  }
+}
+
+module.exports = { sendRegistrationConfirmation, sendEventReminder, sendPasswordResetOtp };

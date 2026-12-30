@@ -4,7 +4,7 @@
 
 1. Install Node.js 20.19+ and MongoDB (local or hosted).
 2. From this directory, install dependencies with `npm install`.
-3. Copy `.env.example` to `.env`; set a private `JWT_SECRET` of at least 32 characters, configure `MONGODB_URI` and `CLIENT_URL`, add Cloudinary credentials, Stripe secret and webhook keys, SMTP settings, and `GROQ_API_KEY` for the event chatbot.
+3. Copy `.env.example` to `.env`; set a private `JWT_SECRET` of at least 32 characters, configure `MONGODB_URI` and `CLIENT_URL`, add the Google web OAuth client ID, Cloudinary credentials, Stripe secret and webhook keys, SMTP settings, and `GROQ_API_KEY` for the event chatbot.
 4. Start the API with `npm run dev` or `npm start`. It listens on port 5000 by default.
 5. To create the first administrator, set `ADMIN_NAME`, `ADMIN_EMAIL`, and a unique `ADMIN_PASSWORD` (at least 12 characters) in your private `.env`, then run `npm run create-admin`. The script refuses to alter an existing account.
 
@@ -29,6 +29,9 @@ All API routes are under `/api`. Successful responses use `{ "success": true, "d
 | --- | --- | --- | --- |
 | POST | `/auth/register` | Public | Create a student account |
 | POST | `/auth/login` | Public | Sign in; rate limited |
+| POST | `/auth/password/reset/request` | Public | Email a one-time password reset code |
+| POST | `/auth/password/reset/confirm` | Public | Reset password with `{ "email": "...", "otp": "123456", "newPassword": "..." }` |
+| POST | `/auth/google` | Public | Verify a Google Identity Services credential and sign in |
 | GET | `/auth/me` | Signed in | Read current account |
 | PATCH | `/auth/password` | Signed in | Change password and revoke old tokens |
 | POST | `/auth/logout` | Signed in | Revoke all active tokens |
@@ -82,6 +85,10 @@ All API routes are under `/api`. Successful responses use `{ "success": true, "d
 | GET | `/system/health-checking` | Public | Liveness check |
 
 New accounts always receive the `student` role. Event organizers can only manage events they created; administrative role promotion is intentionally kept out of the public API.
+
+Password recovery: request a code with `POST /api/auth/password/reset/request` and `{ "email": "..." }`. The response does not reveal whether the account exists. If it does, an email OTP expires in 10 minutes and is single-use; confirm it with `POST /api/auth/password/reset/confirm` and `{ "email": "...", "otp": "123456", "newPassword": "..." }`. Codes are stored as keyed hashes, attempts are limited, requests are rate limited, and a successful reset revokes active sessions. SMTP must be configured.
+
+Google sign-in uses Google Identity Services. Configure `GOOGLE_CLIENT_ID` with the web client ID from Google Cloud Console. The client obtains a Google ID credential and posts it as `{ "credential": "<Google ID token>" }` to `POST /api/auth/google`; the server verifies its signature and audience with Google's client library and requires a verified email. New Google accounts are created as students. An existing account with the same verified email is linked to Google and keeps its current role. Google provider identity is stored separately from account credentials; users can also set a local password through the OTP reset flow.
 
 The admin dashboard includes total users by role, total events by stored status, published events whose end time has passed, confirmed registrations, and API request traffic. Traffic includes API requests by UTC date for the last 30 days and all-time total; it excludes admin endpoints, payment webhooks, and health checks, and does not store IP addresses or user identifiers.
 

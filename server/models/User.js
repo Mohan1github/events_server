@@ -12,7 +12,15 @@ const userSchema = new mongoose.Schema({
     maxlength: 254,
     match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "A valid email address is required."],
   },
-  password: { type: String, required: true, minlength: 8, select: false },
+  password: {
+    type: String,
+    required() {
+      return !this.googleId;
+    },
+    minlength: 8,
+    select: false,
+  },
+  googleId: { type: String, unique: true, sparse: true, select: false },
   role: { type: String, enum: ["student", "organizer", "admin"], default: "student" },
   department: { type: String, trim: true, maxlength: 100 },
   studentId: { type: String, trim: true, maxlength: 50 },
@@ -22,6 +30,7 @@ const userSchema = new mongoose.Schema({
   toJSON: {
     transform(document, result) {
       delete result.password;
+      delete result.googleId;
       delete result.tokenVersion;
       delete result.__v;
       return result;
@@ -35,6 +44,7 @@ userSchema.pre("save", async function hashPassword() {
 });
 
 userSchema.methods.comparePassword = function comparePassword(password) {
+  if (typeof this.password !== "string") return false;
   return bcrypt.compare(password, this.password);
 };
 
