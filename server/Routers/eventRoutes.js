@@ -9,6 +9,7 @@ const mediaController = require("../controllers/eventMediaController");
 const eventChatbotController = require("../controllers/eventChatbotController");
 const feedbackController = require("../controllers/feedbackController");
 const eventReactionController = require("../controllers/eventReactionController");
+const roomController = require("../controllers/roomController");
 const uploadEventPhoto = require("../middlewares/eventPhotoUpload");
 const uploadPostEventMedia = require("../middlewares/postEventMediaUpload");
 const chatRoutes = require("./chatRoutes");
@@ -27,6 +28,10 @@ router.get("/mine", authenticate, authorize("organizer", "admin"), asyncHandler(
 router.post("/", authenticate, authorize("organizer", "admin"),
   validate(requireFields(["title", "description", "category", "location", "startAt", "endAt", "registrationDeadline", "capacity"])),
   asyncHandler(controller.createEvent));
+router.post("/:eventId/room", authenticate, authorize("organizer", "admin"),
+  validate(requireObjectBody), asyncHandler(roomController.assignRoom));
+router.delete("/:eventId/room", authenticate, authorize("organizer", "admin"),
+  asyncHandler(roomController.unassignRoom));
 router.post("/:eventId/photo", authenticate, authorize("organizer", "admin"),
   asyncHandler(photoController.loadManagedEvent), uploadEventPhoto, asyncHandler(photoController.uploadPhoto));
 router.delete("/:eventId/photo", authenticate, authorize("organizer", "admin"),

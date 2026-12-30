@@ -7,6 +7,7 @@ const { notFound, errorHandler } = require("./middlewares/errorMiddleware");
 const { uploadDirectory } = require("./services/eventPhotoStorage");
 const paymentController = require("./controllers/paymentController");
 const asyncHandler = require("./middlewares/asyncHandler");
+const websiteTraffic = require("./middlewares/websiteTraffic");
 
 const app = express();
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
@@ -36,6 +37,7 @@ app.post("/api/payments/webhook", express.raw({ type: "application/json", limit:
   asyncHandler(paymentController.webhook));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false, limit: "100kb" }));
+app.use("/api", websiteTraffic);
 app.use("/uploads/events", express.static(uploadDirectory, {
   dotfiles: "deny",
   fallthrough: false,

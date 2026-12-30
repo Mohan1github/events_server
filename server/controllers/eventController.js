@@ -1,6 +1,7 @@
 const Event = require("../models/Event");
 const Registration = require("../models/Registration");
 const User = require("../models/User");
+const { reserveRoom, releaseEventRoom } = require("../services/roomBookingService");
 const { removePhotoAsset, removeEventMediaAsset } = require("../services/eventPhotoStorage");
 
 function fail(statusCode, message) {
@@ -48,6 +49,7 @@ async function listEvents(req, res) {
 
   const [events, total] = await Promise.all([
     Event.find(filter).populate("organizer", "name department")
+      .populate("room", "name roomNumber building capacity facilities")
       .sort({ startAt: 1 }).skip((pageNumber - 1) * pageSize).limit(pageSize),
     Event.countDocuments(filter),
   ]);
@@ -58,7 +60,9 @@ async function listEvents(req, res) {
 }
 
 async function getEvent(req, res) {
-  const event = await Event.findById(req.params.eventId).populate("organizer", "name department");
+  const event = await Event.findById(req.params.eventId)
+    .populate("organizer", "name department")
+    .populate("room", "name roomNumber building capacity facilities");
   if (!event) throw fail(404, "Event not found.");
   const isOwner = req.user && (req.user.role === "admin" || event.organizer.id === req.user.id);
   if (event.status !== "published" && !isOwner) throw fail(404, "Event not found.");
@@ -67,7 +71,9 @@ async function getEvent(req, res) {
 
 async function listManagedEvents(req, res) {
   const filter = req.user.role === "admin" ? {} : { organizer: req.user._id };
-  const events = await Event.find(filter).sort({ createdAt: -1 });
+  const events = await Event.find(filter)
+    .populate("room", "name roomNumber building capacity facilities")
+    .sort({ createdAt: -1 });
   return res.status(200).json({ success: true, data: { events } });
 }
 
@@ -93,6 +99,7 @@ async function createEvent(req, res) {
   const eventData = { ...req.body };
   delete eventData.organizerId;
   delete eventData.media;
+  delete eventData.room;
   const event = await Event.create({
     ...eventData,
     startAt,
@@ -114,6 +121,13 @@ async function updateEvent(req, res) {
     }
   }
 
+  const previous = {
+    startAt: event.startAt,
+    endAt: event.endAt,
+    capacity: event.capacity,
+    status: event.status,
+    roomId: event.room ? String(event.room) : null,
+  };
   const allowedFields = [
     "title", "description", "category", "location", "startAt", "endAt",
     "registrationDeadline", "capacity", "registrationFeeAmount", "registrationCurrency", "faqs", "status",
@@ -129,7 +143,34 @@ async function updateEvent(req, res) {
   if (event.registeredCount > event.capacity) {
     throw fail(409, "Capacity cannot be lower than the current registration count.");
   }
-  await event.save();
+  await event.validate();
+  const hasRoom = Boolean(previous.roomId);
+  const shouldReserveRoom = hasRoom && event.status !== "cancelled";
+  if (shouldReserveRoom &&
+      (event.startAt.getTime() !== previous.startAt.getTime() ||
+       event.endAt.getTime() !== previous.endAt.getTime() ||
+       event.capacity !== previous.capacity ||
+       previous.status === "cancelled")) {
+    const room = await reserveRoom(previous.roomId, event._id, event.startAt, event.endAt, event.capacity);
+    if (!room) {
+      throw fail(409, "The event changes conflict with the room schedule or exceed the room capacity.");
+    }
+  }
+  try {
+    await event.save();
+  } catch (error) {
+    if (shouldReserveRoom &&
+        (event.startAt.getTime() !== previous.startAt.getTime() ||
+         event.endAt.getTime() !== previous.endAt.getTime() ||
+         event.capacity !== previous.capacity ||
+         previous.status === "cancelled")) {
+      await reserveRoom(previous.roomId, event._id, previous.startAt, previous.endAt, previous.capacity);
+    }
+    throw error;
+  }
+  if (hasRoom && event.status === "cancelled" && previous.status !== "cancelled") {
+    await releaseEventRoom(event._id, previous.roomId);
+  }
   return res.status(200).json({ success: true, data: { event } });
 }
 
@@ -144,6 +185,7 @@ async function deleteEvent(req, res) {
   if (!deletedEvent) {
     throw fail(409, "Event changed while being deleted. Refresh and try again.");
   }
+  if (deletedEvent.room) await releaseEventRoom(deletedEvent._id, String(deletedEvent.room));
   let cleanupFailed = false;
   try {
     await removePhotoAsset(deletedEvent.photo);

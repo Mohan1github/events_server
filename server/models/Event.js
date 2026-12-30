@@ -70,6 +70,7 @@ const eventSchema = new mongoose.Schema({
   registeredCount: { type: Number, default: 0, min: 0 },
   status: { type: String, enum: ["draft", "published", "cancelled"], default: "draft" },
   organizer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  room: { type: mongoose.Schema.Types.ObjectId, ref: "Room", default: null },
   photo: { type: eventPhotoSchema, default: null },
   media: {
     type: [eventMediaSchema],

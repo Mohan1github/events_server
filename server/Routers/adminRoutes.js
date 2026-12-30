@@ -9,11 +9,16 @@ const photoController = require("../controllers/eventPhotoController");
 const mediaController = require("../controllers/eventMediaController");
 const uploadEventPhoto = require("../middlewares/eventPhotoUpload");
 const uploadPostEventMedia = require("../middlewares/postEventMediaUpload");
+const roomController = require("../controllers/roomController");
 
 const router = express.Router();
 router.use(authenticate, authorize("admin"));
 
 router.get("/dashboard", asyncHandler(controller.getDashboard));
+router.get("/rooms", asyncHandler(roomController.listRooms));
+router.post("/rooms", validate(requireObjectBody), asyncHandler(roomController.createRoom));
+router.patch("/rooms/:roomId", validate(requireObjectBody), asyncHandler(roomController.updateRoom));
+router.delete("/rooms/:roomId", asyncHandler(roomController.deactivateRoom));
 router.get("/users", asyncHandler(controller.listUsers));
 router.patch("/users/:userId/role", validate(requireObjectBody), asyncHandler(controller.updateUserRole));
 router.get("/events", asyncHandler(eventController.listManagedEvents));

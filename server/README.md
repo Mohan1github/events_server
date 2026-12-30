@@ -36,6 +36,8 @@ All API routes are under `/api`. Successful responses use `{ "success": true, "d
 | GET | `/events/:eventId` | Public | Read a published event; owners/admins may read drafts |
 | GET | `/events/mine` | Organizer/admin | List manageable events |
 | POST | `/events` | Organizer/admin | Create an event (draft by default; optional `registrationFeeAmount` and `registrationCurrency`) |
+| POST | `/events/:eventId/room` | Event owner/admin | Book an available room with `{ "roomId": "..." }` |
+| DELETE | `/events/:eventId/room` | Event owner/admin | Remove the event's room booking |
 | PATCH | `/events/:eventId` | Owner/admin | Update or publish/cancel an event, including its registration fee |
 | DELETE | `/events/:eventId` | Owner/admin | Delete an event only when it has no registrations |
 | POST | `/events/:eventId/photo` | Owner/admin | Upload or replace its photo using multipart form field `photo` |
@@ -59,7 +61,12 @@ All API routes are under `/api`. Successful responses use `{ "success": true, "d
 | DELETE | `/registrations/:registrationId` | Student (owner) | Cancel own free registration; paid registrations require organizer support |
 | PATCH | `/registrations/:registrationId/check-in` | Owner/admin | Check in an attendee |
 | POST | `/payments/webhook` | Stripe signature | Confirm paid registrations and release expired checkouts |
-| GET | `/admin/dashboard` | Admin | Read portal counts |
+| GET | `/admin/dashboard` | Admin | Read user/event/registration totals, role and event-status breakdowns, completed events, and API traffic |
+| GET | `/rooms/availability?startAt=...&endAt=...` | Organizer/admin | List available rooms and rooms already booked during the requested interval |
+| GET | `/admin/rooms` | Admin | List room inventory |
+| POST | `/admin/rooms` | Admin | Add a room with `name`, `roomNumber`, `building`, `capacity`, and optional `facilities` |
+| PATCH | `/admin/rooms/:roomId` | Admin | Edit room details or deactivate it |
+| DELETE | `/admin/rooms/:roomId` | Admin | Deactivate a room when it has no upcoming or ongoing bookings |
 | GET | `/admin/users` | Admin | List/search users; optional `role` and `search` filters |
 | PATCH | `/admin/users/:userId/role` | Admin | Assign `student` or `organizer`; admin promotion is bootstrap-only |
 | GET | `/admin/events` | Admin | List all events, including drafts and cancelled events |
@@ -75,6 +82,10 @@ All API routes are under `/api`. Successful responses use `{ "success": true, "d
 | GET | `/system/health-checking` | Public | Liveness check |
 
 New accounts always receive the `student` role. Event organizers can only manage events they created; administrative role promotion is intentionally kept out of the public API.
+
+The admin dashboard includes total users by role, total events by stored status, published events whose end time has passed, confirmed registrations, and API request traffic. Traffic includes API requests by UTC date for the last 30 days and all-time total; it excludes admin endpoints, payment webhooks, and health checks, and does not store IP addresses or user identifiers.
+
+Admins maintain room inventory through `/api/admin/rooms`. Organizers can check `GET /api/rooms/availability?startAt=<ISO timestamp>&endAt=<ISO timestamp>` to see both available rooms and the events occupying rooms that overlap that interval. Assign one room to an event with `POST /api/events/:eventId/room` and `{ "roomId": "<room ID>" }`; the event detail and managed-event responses include its assigned room. Bookings cover the event's full start/end interval, require room capacity to meet the event capacity, and are protected against concurrent overlapping reservations. Rescheduling rechecks availability, and cancelling or deleting an event releases its reservation. Admins can deactivate rooms, but cannot deactivate a room with an upcoming or ongoing booking.
 
 Event photos accept JPEG, PNG, or WebP files up to 5 MB. New uploads go to the configured Cloudinary folder; the event's MongoDB `photo` object stores its secure URL, Cloudinary public ID, content type, and size. The public ID is used to remove old images when replacing or deleting a photo. Existing local-upload photos continue to be served from `/uploads/events` until they are replaced or removed. SVG and other formats are rejected.
 
